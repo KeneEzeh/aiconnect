@@ -4,11 +4,14 @@
 
 import { toolResultStandIn } from '@tensorpass/aiconnect';
 import type { AiConnect, ToolCall } from '@tensorpass/aiconnect';
+import type { ChatTurn } from '@tensorpass/aiconnect-react';
 import { demoTools } from '../demoTools.ts';
 
 export interface SdkRun {
   aiconnect: AiConnect;
   system: string;
+  // The turns already shown, not the empty turn of the question this run is answering.
+  history: readonly ChatTurn[];
   question: string;
   signal: AbortSignal;
   onText: (delta: string) => void;
