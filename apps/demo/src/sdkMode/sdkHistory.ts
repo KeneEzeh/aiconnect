@@ -10,8 +10,8 @@ export interface ReplayCall {
   result: string;
 }
 
-// `text` is the answer written since the previous step. `calls` that share an `answerBefore` were
-// asked together, so a runner sends them on one assistant message and then their results.
+// `text` is the answer written since the previous step. `calls` asked in one model response go on
+// one assistant message, and their results follow it.
 export interface ReplayStep {
   text: string;
   calls: ReplayCall[];
@@ -30,24 +30,52 @@ function callsOf(group: ChatTurn['tools']): ReplayCall[] | undefined {
   return calls;
 }
 
-// The steps of one completed turn. Calls that share a recorded `answerBefore` are one request.
-// Calls with no recorded place are separate requests: nothing shows they were asked together. If
-// any call in a request has no result, that request and everything after it are left out. Earlier
-// requests that finished stay, and so does the text written before the unfinished request.
+// Calls of one recorded model response belong together. Calls with no step keep the older rule: a
+// shared recorded answer length means one request. A call that records a step never joins one that
+// does not. Two calls with no recorded place stay apart, since nothing shows they were asked together.
+function sameRequest(current: ChatTurn['tools'][number], next: ChatTurn['tools'][number]): boolean {
+  if (current.step !== undefined || next.step !== undefined) {
+    return current.step === next.step;
+  }
+  return current.answerBefore !== undefined && next.answerBefore === current.answerBefore;
+}
+
+// The answer only grows. `answerBefore` is how far it had grown when that call was recorded, so the
+// calls of one response can note different places, and a call can note none. The text before their
+// results ends at the furthest place any of them recorded. A missing place does not move that end,
+// and a place behind text already replayed does not either. Undefined when nobody recorded one.
+function placeOf(group: ChatTurn['tools'], boundary: number): number | undefined {
+  let place = boundary;
+  let recorded = false;
+  for (const activity of group) {
+    if (activity.answerBefore === undefined) {
+      continue;
+    }
+    recorded = true;
+    if (activity.answerBefore > place) {
+      place = activity.answerBefore;
+    }
+  }
+  return recorded ? place : undefined;
+}
+
+// The steps of one completed turn. If any call in a request has no result, that request and
+// everything after it are left out. Earlier requests that finished stay, and so does the text
+// written before the unfinished request.
 export function replaySteps(turn: ChatTurn): ReplayStep[] {
   const steps: ReplayStep[] = [];
   let boundary = 0;
   let index = 0;
   while (index < turn.tools.length) {
-    const at = turn.tools[index].answerBefore;
     let next = index + 1;
-    while (at !== undefined && next < turn.tools.length && turn.tools[next].answerBefore === at) {
+    while (next < turn.tools.length && sameRequest(turn.tools[index], turn.tools[next])) {
       next += 1;
     }
-    const calls = callsOf(turn.tools.slice(index, next));
+    const group = turn.tools.slice(index, next);
+    const at = placeOf(group, boundary);
+    const calls = callsOf(group);
     if (!calls) {
-      const cut = at ?? boundary;
-      return [...steps, ...textOnly(turn.answer.slice(boundary, cut))];
+      return [...steps, ...textOnly(turn.answer.slice(boundary, at ?? boundary))];
     }
     if (at === undefined) {
       steps.push({ text: '', calls });

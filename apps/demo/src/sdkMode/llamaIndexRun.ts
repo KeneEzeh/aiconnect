@@ -85,7 +85,7 @@ export const runLlamaIndex: SdkRunner = async (run) => {
     }
     messages.push({ role: 'assistant', content, options: { toolCall: calls } });
     for (const call of calls) {
-      const result = await runTool(run, { id: call.id, name: call.name, arguments: call.input });
+      const result = await runTool(run, { id: call.id, name: call.name, arguments: call.input }, step);
       const toolResult = { id: call.id, result, isError: false };
       messages.push({ role: 'user', content: result, options: { toolResult } });
     }

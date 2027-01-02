@@ -57,7 +57,7 @@ export const runLangChain: SdkRunner = async (run) => {
     }
     for (const call of answer.tool_calls) {
       const id = call.id ?? call.name;
-      const content = await runTool(run, { id, name: call.name, arguments: call.args });
+      const content = await runTool(run, { id, name: call.name, arguments: call.args }, step);
       messages.push(new ToolMessage({ tool_call_id: id, content }));
     }
   }

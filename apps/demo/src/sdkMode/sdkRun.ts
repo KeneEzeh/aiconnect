@@ -15,7 +15,7 @@ export interface SdkRun {
   question: string;
   signal: AbortSignal;
   onText: (delta: string) => void;
-  onToolCall: (call: ToolCall) => void;
+  onToolCall: (call: ToolCall, step?: number) => void;
   onToolResult: (call: ToolCall, result: string) => void;
 }
 
@@ -27,8 +27,8 @@ export const MAX_STEPS = 4;
 export const catalogTools = () => demoTools.listTools();
 
 // Runs one of the catalog's tools and shows it in the chat. Each runner gives its SDK the result as text.
-export async function runTool(run: SdkRun, call: ToolCall): Promise<string> {
-  run.onToolCall(call);
+export async function runTool(run: SdkRun, call: ToolCall, step: number): Promise<string> {
+  run.onToolCall(call, step);
   const result = toolResultStandIn(await demoTools.callTool(call.name, call.arguments));
   run.onToolResult(call, result);
   return result;

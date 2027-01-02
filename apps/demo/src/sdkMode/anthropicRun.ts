@@ -53,7 +53,7 @@ export const runAnthropic: SdkRunner = async (run) => {
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const use of uses) {
       const call = { id: use.id, name: use.name, arguments: use.input as Record<string, unknown> };
-      results.push({ type: 'tool_result', tool_use_id: use.id, content: await runTool(run, call) });
+      results.push({ type: 'tool_result', tool_use_id: use.id, content: await runTool(run, call, step) });
     }
     messages.push({ role: 'user', content: results });
   }

@@ -57,7 +57,7 @@ export const runGoogle: SdkRunner = async (run) => {
     }
     const responses: Part[] = [];
     for (const { id, name = '', args = {} } of calls) {
-      const output = await runTool(run, { id: id ?? name, name, arguments: args });
+      const output = await runTool(run, { id: id ?? name, name, arguments: args }, step);
       responses.push({ functionResponse: { id, name, response: { output } } });
     }
     contents.push({ role: 'user', parts: responses });

@@ -140,3 +140,43 @@ test('the next question receives an unfinished tool call with its result and pla
       answerBefore: 'Checking'.length }],
   }]);
 });
+
+test('each model step is kept on the calls the next question replays', async () => {
+  cells.values = [];
+  cells.cursor = 0;
+  cells.effects = [];
+  const seen: { question: string; history: ChatTurn[] }[] = [];
+  const runner: SdkRunner = async (run: SdkRun) => {
+    seen.push({
+      question: run.question,
+      history: run.history.map((turn) => ({
+        ...turn, tools: turn.tools.map((activity) => ({ ...activity, call: { ...activity.call } })),
+      })),
+    });
+    if (seen.length > 1) {
+      return;
+    }
+    const lookup = { id: 'a', name: 'lookup', arguments: { title: 'Piranesi' } };
+    const order = { id: 'b', name: 'order', arguments: { title: 'Piranesi' } };
+    run.onToolCall(lookup, 0);
+    run.onToolResult(lookup, 'one');
+    run.onToolCall(order, 1);
+    run.onToolResult(order, 'two');
+  };
+  const first = useSdkChat(runner, 'Be brief.');
+  flushEffects();
+  await first.send('Order it');
+  cells.cursor = 0;
+  cells.effects = [];
+  const second = useSdkChat(runner, 'Be brief.');
+  flushEffects();
+  await second.send('What next?');
+  assert.deepEqual(seen[1].history, [{
+    question: 'Order it',
+    answer: '',
+    tools: [
+      { call: { id: 'a', name: 'lookup', arguments: { title: 'Piranesi' } }, result: 'one', answerBefore: 0, step: 0 },
+      { call: { id: 'b', name: 'order', arguments: { title: 'Piranesi' } }, result: 'two', answerBefore: 0, step: 1 },
+    ],
+  }]);
+});

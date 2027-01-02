@@ -19,8 +19,10 @@ function lastTurnHooks(setTurns: Dispatch<SetStateAction<ChatTurn[]>>): TurnHook
     onText: (delta) => update((turn) => ({ ...turn, answer: turn.answer + delta })),
     // The length is where this call sits in the answer, so a later question can replay the text
     // that followed it after the tool result.
-    onToolCall: (call) => update((turn) => ({
-      ...turn, tools: [...turn.tools, { call, result: null, answerBefore: turn.answer.length }],
+    onToolCall: (call, step) => update((turn) => ({
+      ...turn, tools: [...turn.tools, {
+        call, result: null, answerBefore: turn.answer.length, ...(step === undefined ? {} : { step }),
+      }],
     })),
     onToolResult: (call: ToolCall, result) => update((turn) => ({
       ...turn, tools: turn.tools.map((activity) => (

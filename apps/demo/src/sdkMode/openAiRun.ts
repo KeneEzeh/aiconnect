@@ -48,7 +48,7 @@ export const runOpenAi: SdkRunner = async (run) => {
     }
     for (const call of calls) {
       const args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;
-      const content = await runTool(run, { id: call.id, name: call.function.name, arguments: args });
+      const content = await runTool(run, { id: call.id, name: call.function.name, arguments: args }, step);
       messages.push({ role: 'tool', tool_call_id: call.id, content });
     }
   }

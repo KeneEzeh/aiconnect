@@ -97,6 +97,59 @@ const PLACED_THEN_GAP: ChatTurn[] = [turn('Order it', 'Checking.secret', [
   { call: ORDER, result: null },
 ])];
 
+const SEQUENTIAL_SILENT: ChatTurn[] = [turn('Order it', 'Done.', [
+  { call: LOOKUP, result: 'one', answerBefore: 0, step: 0 },
+  { call: ORDER, result: 'two', answerBefore: 0, step: 1 },
+])];
+
+const PARALLEL_STEPPED: ChatTurn[] = [turn('Both?', 'Checking.Done.', [
+  { call: LOOKUP, result: 'one', answerBefore: 'Checking.'.length, step: 0 },
+  { call: ORDER, result: 'two', answerBefore: 'Checking.'.length, step: 0 },
+])];
+
+const MIXED_STEP: ChatTurn[] = [turn('Order it', 'Done.', [
+  { call: LOOKUP, result: 'one', answerBefore: 0, step: 0 },
+  { call: ORDER, result: 'two', answerBefore: 0 },
+])];
+
+const STEPPED_THEN_INCOMPLETE: ChatTurn[] = [turn('Order it', 'secret', [
+  { call: LOOKUP, result: 'one', answerBefore: 0, step: 0 },
+  { call: ORDER, result: null, answerBefore: 0, step: 1 },
+])];
+
+const STEPPED_PARTIAL: ChatTurn[] = [turn('Both?', 'Checking.secret', [
+  { call: LOOKUP, result: 'one', answerBefore: 'Checking.'.length, step: 0 },
+  { call: ORDER, result: null, answerBefore: 'Checking.'.length, step: 0 },
+])];
+
+const before = 'Checking.'.length;
+const between = 'Checking.Meanwhile.'.length;
+
+const STEP_GREW: ChatTurn[] = [turn('Both?', 'Checking.Meanwhile.Done.', [
+  { call: LOOKUP, result: 'one', answerBefore: before, step: 0 },
+  { call: ORDER, result: 'two', answerBefore: between, step: 0 },
+])];
+
+const STEP_PLACE_LATER: ChatTurn[] = [turn('Both?', 'Checking.Done.', [
+  { call: LOOKUP, result: 'one', step: 0 },
+  { call: ORDER, result: 'two', answerBefore: before, step: 0 },
+])];
+
+const STEP_PLACE_FIRST: ChatTurn[] = [turn('Both?', 'Checking.Done.', [
+  { call: LOOKUP, result: 'one', answerBefore: before, step: 0 },
+  { call: ORDER, result: 'two', step: 0 },
+])];
+
+const STEP_BEHIND: ChatTurn[] = [turn('Order it', 'Checking.Meanwhile.Done.', [
+  { call: LOOKUP, result: 'one', answerBefore: between, step: 0 },
+  { call: ORDER, result: 'two', answerBefore: before, step: 1 },
+])];
+
+const STEP_GREW_PARTIAL: ChatTurn[] = [turn('Both?', 'Checking.Meanwhile.secret', [
+  { call: LOOKUP, result: null, step: 0 },
+  { call: ORDER, result: null, answerBefore: between, step: 0 },
+])];
+
 function spoken(lines: Line[]): Line[] {
   return lines.filter((line) => line.kind !== 'system');
 }
@@ -275,6 +328,69 @@ test('sequential tool calls stay in separate steps', () => {
     user('Order it'), assistant('Checking.'), call('a', 'lookup'), result('a', 'one'),
     assistant('More.'), call('b', 'order'), result('b', 'two'), assistant('Done.'), user(NEXT),
   ]);
+});
+
+test('sequential calls with no text between them stay apart when their steps differ', () => {
+  same(SEQUENTIAL_SILENT, [
+    user('Order it'), call('a', 'lookup'), result('a', 'one'), call('b', 'order'), result('b', 'two'),
+    assistant('Done.'), user(NEXT),
+  ]);
+});
+
+test('calls of one recorded step stay together', () => {
+  same(PARALLEL_STEPPED, [
+    user('Both?'), assistant('Checking.'), call('a', 'lookup'), call('b', 'order'),
+    result('a', 'one'), result('b', 'two'), assistant('Done.'), user(NEXT),
+  ]);
+});
+
+test('a call that records a step does not join a call that does not', () => {
+  same(MIXED_STEP, [
+    user('Order it'), call('a', 'lookup'), result('a', 'one'), call('b', 'order'), result('b', 'two'),
+    assistant('Done.'), user(NEXT),
+  ]);
+});
+
+test('a finished stepped call stays when the next step did not finish', () => {
+  same(STEPPED_THEN_INCOMPLETE, [
+    user('Order it'), call('a', 'lookup'), result('a', 'one'), user(NEXT),
+  ]);
+});
+
+test('a stepped parallel group with one unfinished call is left out entirely', () => {
+  same(STEPPED_PARTIAL, [user('Both?'), assistant('Checking.'), user(NEXT)]);
+});
+
+test('text noted by a later call in the same step stays before the tool results', () => {
+  same(STEP_GREW, [
+    user('Both?'), assistant('Checking.Meanwhile.'), call('a', 'lookup'), call('b', 'order'),
+    result('a', 'one'), result('b', 'two'), assistant('Done.'), user(NEXT),
+  ]);
+});
+
+test('a step uses a place recorded by a later call when the first call has none', () => {
+  same(STEP_PLACE_LATER, [
+    user('Both?'), assistant('Checking.'), call('a', 'lookup'), call('b', 'order'),
+    result('a', 'one'), result('b', 'two'), assistant('Done.'), user(NEXT),
+  ]);
+});
+
+test('a later call that omits its place leaves the step at the place already recorded', () => {
+  same(STEP_PLACE_FIRST, [
+    user('Both?'), assistant('Checking.'), call('a', 'lookup'), call('b', 'order'),
+    result('a', 'one'), result('b', 'two'), assistant('Done.'), user(NEXT),
+  ]);
+});
+
+test('a later step whose place is already behind the answer does not repeat that text', () => {
+  same(STEP_BEHIND, [
+    user('Order it'), assistant('Checking.Meanwhile.'), call('a', 'lookup'), result('a', 'one'),
+    call('b', 'order'), result('b', 'two'), assistant('Done.'), user(NEXT),
+  ]);
+});
+
+test('an unfinished step keeps the text up to the furthest place its calls recorded', () => {
+  same(STEP_GREW_PARTIAL, [user('Both?'), assistant('Checking.Meanwhile.'), user(NEXT)]);
 });
 
 test('tool calls asked together stay on one step, and their results follow that step', () => {
